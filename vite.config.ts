@@ -85,10 +85,23 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
+          // The PDF writer and its fonts (~1 MB) load on first export, then
+          // stay cached for offline use, rather than adding to every install
+          globIgnores: ['**/screenplayPdf-*.js'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin &&
+                (/^\/fonts\/.+\.ttf$/.test(url.pathname) || /\/screenplayPdf-[\w-]+\.js$/.test(url.pathname)),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'screenplay-pdf',
+                expiration: { maxEntries: 12, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\//,
               handler: 'StaleWhileRevalidate',

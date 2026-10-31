@@ -24,7 +24,7 @@ export interface DocumentUnit {
 
 /**
  * Title page fields (Fountain keys). The title itself is the document title.
- * Title, Credit, Author and Source are centered; Contact and Draft date sit
+ * Title, Credit, Author and Source are centered; Contact, Draft and Draft date sit
  * lower left; Notes and Copyright lower right.
  */
 export interface TitlePage {
@@ -35,6 +35,8 @@ export interface TitlePage {
   author?: string;
   /** Source material, e.g. "Based on the novel by Daniel Wallace". */
   source?: string;
+  /** Draft number ("2" prints as "Draft 2") or wording ("Revised draft"). */
+  draft?: string;
   draftDate?: string;
   contact?: string;
   notes?: string;

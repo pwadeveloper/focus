@@ -949,7 +949,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             >
               <span className="flex items-center gap-2">
                 <Printer className="size-3.5 text-[var(--ink-2)]" />
-                {onOpenScreenplayExport ? 'Print / Save PDF…' : 'Print / Save PDF'}
+                {onOpenScreenplayExport ? 'PDF or print…' : 'Print / Save PDF'}
               </span>
               {!onOpenScreenplayExport && (
                 <span className="text-[11px] text-[var(--ink-3)]">⌘P</span>

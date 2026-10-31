@@ -5,6 +5,7 @@ import { DocumentItem, TitlePage } from '../types';
 import {
   DEFAULT_TITLE_PAGE_CREDIT,
   TITLE_PAGE_CREDIT_OPTIONS,
+  draftLabel,
   todayDraftDate,
 } from '../editorUtils';
 import { canHover, prefersReducedMotion } from '../motion';
@@ -118,7 +119,9 @@ export const TitlePageDialog: React.FC<TitlePageDialogProps> = ({
 
   const tp = doc.titlePage ?? {};
   const credit = tp.credit ?? DEFAULT_TITLE_PAGE_CREDIT;
-  const hasFooterLeft = Boolean(tp.contact?.trim() || tp.draftDate?.trim());
+  const draft = draftLabel(tp.draft);
+  const hasDraftLines = Boolean(draft || tp.draftDate?.trim());
+  const hasFooterLeft = Boolean(tp.contact?.trim() || hasDraftLines);
   const hasFooterRight = Boolean(tp.notes?.trim() || tp.copyright?.trim());
 
   return (
@@ -250,6 +253,17 @@ export const TitlePageDialog: React.FC<TitlePageDialogProps> = ({
                 />
               </Field>
               <div className="space-y-3.5">
+                <Field id="tp-draft-number" label="Draft" hint="2 prints as Draft 2">
+                  <input
+                    id="tp-draft-number"
+                    type="text"
+                    value={tp.draft ?? ''}
+                    onChange={(e) => onChangeTitlePage({ draft: e.target.value })}
+                    placeholder="1"
+                    style={{ backgroundColor: 'var(--bg-surface)' }}
+                    className={`${fieldClass} h-10`}
+                  />
+                </Field>
                 <Field
                   id="tp-draft"
                   label="Draft date"
@@ -268,7 +282,7 @@ export const TitlePageDialog: React.FC<TitlePageDialogProps> = ({
                     type="text"
                     value={tp.draftDate ?? ''}
                     onChange={(e) => onChangeTitlePage({ draftDate: e.target.value })}
-                    placeholder="First draft, October 2026"
+                    placeholder="October 2026"
                     style={{ backgroundColor: 'var(--bg-surface)' }}
                     className={`${fieldClass} h-10`}
                   />
@@ -342,9 +356,10 @@ export const TitlePageDialog: React.FC<TitlePageDialogProps> = ({
                 <div className="mt-auto flex items-end justify-between gap-3 text-[8px]">
                   <p className="min-w-0 break-words">
                     <Lines text={tp.contact} />
-                    {tp.contact?.trim() && tp.draftDate?.trim() && (
+                    {tp.contact?.trim() && hasDraftLines && (
                       <span className="block h-[1em]" />
                     )}
+                    {draft && <Lines text={draft} />}
                     <Lines text={tp.draftDate} />
                   </p>
                   <p className="min-w-0 break-words text-right">

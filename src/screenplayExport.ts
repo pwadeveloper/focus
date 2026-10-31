@@ -17,7 +17,7 @@ import {
   RevisionColor,
   ScreenplayExportSettings,
 } from './types';
-import { DEFAULT_TITLE_PAGE_CREDIT, escapeHtml } from './editorUtils';
+import { DEFAULT_TITLE_PAGE_CREDIT, draftLabel, escapeHtml } from './editorUtils';
 import type { ScreenplayBlockType } from './screenplay';
 
 export const LINES_PER_PAGE = 54;
@@ -768,27 +768,64 @@ const renderRuns = (runs: Run[]) =>
     })
     .join('');
 
-const renderTitlePage = (doc: DocumentItem) => {
+/** A title page line; `gap` is the number of blank lines before it. */
+export interface TitleLine {
+  text: string;
+  gap: number;
+  title?: boolean;
+}
+
+/**
+ * Title page, shared by the HTML pages and the PDF: a centered block 3.5in
+ * down, and two blocks resting on the bottom margin (contact, draft and date
+ * lower left; notes and copyright lower right).
+ */
+export const titlePageLayout = (doc: DocumentItem) => {
   const tp = doc.titlePage ?? {};
-  const lines = (text?: string) =>
+  const split = (text?: string) =>
     (text ?? '')
       .trim()
       .split('\n')
-      .filter(Boolean)
-      .map((line) => `<div>${escapeHtml(line)}</div>`)
-      .join('');
-  const credit = tp.credit ?? DEFAULT_TITLE_PAGE_CREDIT;
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const center: TitleLine[] = [
+    { text: (doc.title.trim() || 'Untitled').toUpperCase(), gap: 0, title: true },
+  ];
+  const group = (lines: string[], gap: number) =>
+    lines.forEach((text, i) => center.push({ text, gap: i === 0 ? gap : 0 }));
+  group(tp.episode?.trim() ? [`“${tp.episode.trim()}”`] : [], 1);
+  group(split(tp.credit ?? DEFAULT_TITLE_PAGE_CREDIT), 2);
+  group(split(tp.author), 1);
+  group(split(tp.source), 2);
+  // Blocks separated by a blank line
+  const stack = (...blocks: string[][]) =>
+    blocks
+      .filter((b) => b.length)
+      .flatMap((b, i) => (i === 0 ? b : ['', ...b]));
+  const draft = draftLabel(tp.draft);
+  return {
+    center,
+    left: stack(split(tp.contact), [...(draft ? [draft] : []), ...split(tp.draftDate)]),
+    right: stack(split(tp.notes), split(tp.copyright)),
+  };
+};
+
+const renderTitlePage = (doc: DocumentItem) => {
+  const { center, left, right } = titlePageLayout(doc);
+  const lines = (list: string[]) =>
+    list.map((line) => `<div>${line ? escapeHtml(line) : '&nbsp;'}</div>`).join('');
+  const centerHtml = center
+    .map((line) => {
+      const text = escapeHtml(line.text);
+      const style = line.gap ? ` style="margin-top:calc(${line.gap} * var(--sp-line))"` : '';
+      return `<div${style}>${line.title ? `<b><u>${text}</u></b>` : text}</div>`;
+    })
+    .join('');
   return `<section class="sp-page sp-title-page">
-  <div class="sp-title-center">
-    <div class="sp-title"><b><u>${escapeHtml((doc.title.trim() || 'Untitled').toUpperCase())}</u></b></div>
-    ${tp.episode?.trim() ? `<div class="sp-gap1">&ldquo;${escapeHtml(tp.episode.trim())}&rdquo;</div>` : ''}
-    ${credit.trim() ? `<div class="sp-gap2">${lines(credit)}</div>` : ''}
-    ${tp.author?.trim() ? `<div class="sp-gap1">${lines(tp.author)}</div>` : ''}
-    ${tp.source?.trim() ? `<div class="sp-gap2">${lines(tp.source)}</div>` : ''}
-  </div>
+  <div class="sp-title-center">${centerHtml}</div>
   <div class="sp-title-foot">
-    <div>${lines(tp.contact)}${tp.contact?.trim() && tp.draftDate?.trim() ? '<div>&nbsp;</div>' : ''}${lines(tp.draftDate)}</div>
-    <div class="sp-right">${lines(tp.notes)}${tp.notes?.trim() && tp.copyright?.trim() ? '<div>&nbsp;</div>' : ''}${lines(tp.copyright)}</div>
+    <div>${lines(left)}</div>
+    <div class="sp-right">${lines(right)}</div>
   </div>
 </section>`;
 };
@@ -847,7 +884,6 @@ const STYLES = `
   .sp-footer { position: absolute; bottom: 0.5in; left: 1.5in; width: 6in; text-align: center; white-space: pre; }
   .sp-title-page { display: flex; flex-direction: column; padding: 3.5in 1in 1in 1.5in; }
   .sp-title-center { text-align: center; line-height: var(--sp-line); }
-  .sp-gap1 { margin-top: var(--sp-line); } .sp-gap2 { margin-top: calc(2 * var(--sp-line)); }
   .sp-title-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 4ch; line-height: var(--sp-line); }
   @page { size: letter; margin: 0; }
   @media print {
@@ -863,16 +899,21 @@ export interface ScreenplayRender {
   pageCount: number;
 }
 
+/** The script laid out into numbered pages, ready for any renderer. */
+export const layoutScreenplay = (doc: DocumentItem, overrides?: ScreenplayExportSettings) => {
+  const settings = { ...resolveExportSettings(doc), ...overrides };
+  const blocks = parseDocument(doc, doc.revisionBaseline, settings.revisionMarks);
+  return { settings, pages: paginate(buildItems(blocks, settings), settings) };
+};
+
 /** Full paginated HTML document for download, print, or preview. */
 export const renderScreenplayHtml = (
   doc: DocumentItem,
   overrides?: ScreenplayExportSettings,
-  options: { preview?: boolean } = {}
+  options: { preview?: boolean; documentTitle?: string } = {}
 ): ScreenplayRender => {
-  const settings = { ...resolveExportSettings(doc), ...overrides };
-  const blocks = parseDocument(doc, doc.revisionBaseline, settings.revisionMarks);
-  const pages = paginate(buildItems(blocks, settings), settings);
-  const title = escapeHtml(doc.title.trim() || 'Untitled');
+  const { settings, pages } = layoutScreenplay(doc, overrides);
+  const title = escapeHtml(options.documentTitle || doc.title.trim() || 'Untitled');
   const body = [
     settings.titlePage ? renderTitlePage(doc) : '',
     ...pages.map((page) => renderPage(page, doc, settings)),

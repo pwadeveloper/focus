@@ -300,6 +300,29 @@ export const todayDraftDate = () =>
     day: 'numeric',
   });
 
+/** "2" prints as "Draft 2"; any other wording ("Revised draft") prints as typed. */
+export const draftLabel = (draft?: string) => {
+  const value = draft?.trim() ?? '';
+  return /^\d+$/.test(value) ? `Draft ${value}` : value;
+};
+
+/**
+ * "Night Frequency - Amara Okafor - Draft 2": script, writer and draft, safe
+ * to use as a file name. A blank Writer name falls back to the signed-in
+ * writer; a blank draft counts as the first.
+ */
+export function screenplayFileName(doc: DocumentItem, fallbackWriter?: string): string {
+  const tp = doc.titlePage ?? {};
+  const writer = (tp.author ?? '').split('\n').map((l) => l.trim()).filter(Boolean).join(' ');
+  return [doc.title.trim() || 'Untitled', writer || fallbackWriter?.trim(), draftLabel(tp.draft) || 'Draft 1']
+    .filter(Boolean)
+    .join(' - ')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 150);
+}
+
 /** Fountain title page block: `Key: value` lines, multi-line values indented. */
 export function titlePageToFountain(doc: DocumentItem): string {
   const tp = doc.titlePage ?? {};
@@ -309,6 +332,7 @@ export function titlePageToFountain(doc: DocumentItem): string {
     ['Credit', tp.credit ?? DEFAULT_TITLE_PAGE_CREDIT],
     ['Author', tp.author],
     ['Source', tp.source],
+    ['Draft', draftLabel(tp.draft)],
     ['Draft date', tp.draftDate],
     ['Contact', tp.contact],
     ['Notes', tp.notes],
@@ -342,7 +366,7 @@ export function documentToFullMarkdown(doc: DocumentItem): string {
   return sections.join('\n\n') + '\n';
 }
 
-export function downloadFile(filename: string, content: string, mimeType: string): void {
+export function downloadFile(filename: string, content: BlobPart, mimeType: string): void {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -351,7 +375,8 @@ export function downloadFile(filename: string, content: string, mimeType: string
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  // Safari (iOS especially) can still be reading the file after the click
+  window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
 export function slugifyFilename(title: string): string {

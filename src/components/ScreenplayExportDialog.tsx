@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { Download, Lock, Printer, X } from 'lucide-react';
+import { Download, FileDown, Lock, Printer, X } from 'lucide-react';
 import {
   DocumentItem,
   RevisionColor,
@@ -16,6 +16,8 @@ import {
 import {
   DEFAULT_TITLE_PAGE_CREDIT,
   TITLE_PAGE_CREDIT_OPTIONS,
+  downloadFile,
+  screenplayFileName,
   todayDraftDate,
 } from '../editorUtils';
 import { canHover, prefersReducedMotion } from '../motion';
@@ -31,6 +33,8 @@ interface ScreenplayExportDialogProps {
   /** Snapshot the current draft as the revision baseline. */
   onLockDraft: (color: RevisionColor) => void;
   onDownload: () => void;
+  /** Signed-in writer, used in the file name when Writer name is blank. */
+  writerName?: string;
 }
 
 const fieldBaseClass =
@@ -82,13 +86,23 @@ const Toggle: React.FC<{
   </label>
 );
 
-/** Print a standalone HTML document from a hidden iframe (no popup needed). */
-const printHtml = (html: string) => {
+/**
+ * Print a standalone HTML document from a hidden iframe (no popup needed).
+ * Browsers name a saved PDF after the page title, so the app takes the
+ * script's file name until printing is done.
+ */
+const printHtml = (html: string, title: string) => {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
   document.body.appendChild(frame);
-  const cleanup = () => window.setTimeout(() => frame.remove(), 1000);
+  const appTitle = document.title;
+  document.title = title;
+  const cleanup = () =>
+    window.setTimeout(() => {
+      frame.remove();
+      document.title = appTitle;
+    }, 1000);
   frame.onload = () => {
     const win = frame.contentWindow;
     if (!win) return cleanup();
@@ -118,6 +132,7 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
   onOpenTitlePage,
   onLockDraft,
   onDownload,
+  writerName,
 }) => {
   const backdropRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -126,9 +141,11 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const [lockColor, setLockColor] = useState<RevisionColor>('Blue');
+  const [pdfState, setPdfState] = useState<'idle' | 'working' | 'failed'>('idle');
 
   useEffect(() => {
     if (!open) return;
+    setPdfState('idle');
     returnFocusRef.current = document.activeElement as HTMLElement | null;
     const timer = window.setTimeout(() => {
       if (canHover()) firstFieldRef.current?.focus();
@@ -179,6 +196,20 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
   const baseline = doc.revisionBaseline;
   const headerExample = settings.header ? fillTokens(settings.header, doc, 2) : '';
   const tp = doc.titlePage ?? {};
+  const fileName = screenplayFileName(doc, writerName);
+
+  const downloadPdf = async () => {
+    setPdfState('working');
+    try {
+      const { renderScreenplayPdf } = await import('../screenplayPdf');
+      const bytes = await renderScreenplayPdf(doc, { writer: writerName });
+      downloadFile(`${fileName}.pdf`, bytes as BlobPart, 'application/pdf');
+      setPdfState('idle');
+    } catch (error) {
+      console.error(error);
+      setPdfState('failed');
+    }
+  };
 
   return (
     <div
@@ -286,28 +317,45 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
                     className={`${fieldBaseClass} block resize-none py-2 leading-snug`}
                   />
                 </div>
-                <div>
-                  <div className="mb-1 flex items-baseline justify-between gap-2">
-                    <label htmlFor="sp-draft" className="text-xs font-medium text-[var(--ink-2)]">
-                      Draft date <span className="font-normal text-[var(--ink-3)]">optional</span>
+                <div className="grid grid-cols-[minmax(0,0.6fr)_minmax(0,1.4fr)] gap-2.5">
+                  <div>
+                    <label htmlFor="sp-draft-number" className={labelClass}>
+                      Draft
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => onChangeTitlePage({ draftDate: todayDraftDate() })}
-                      className={textLinkClass}
-                    >
-                      Today
-                    </button>
+                    <input
+                      id="sp-draft-number"
+                      type="text"
+                      inputMode="text"
+                      value={tp.draft ?? ''}
+                      onChange={(e) => onChangeTitlePage({ draft: e.target.value })}
+                      placeholder="1"
+                      style={{ backgroundColor: 'var(--bg-surface)' }}
+                      className={fieldClass}
+                    />
                   </div>
-                  <input
-                    id="sp-draft"
-                    type="text"
-                    value={tp.draftDate ?? ''}
-                    onChange={(e) => onChangeTitlePage({ draftDate: e.target.value })}
-                    placeholder="First draft, October 2026"
-                    style={{ backgroundColor: 'var(--bg-surface)' }}
-                    className={fieldClass}
-                  />
+                  <div>
+                    <div className="mb-1 flex items-baseline justify-between gap-2">
+                      <label htmlFor="sp-draft" className="text-xs font-medium text-[var(--ink-2)]">
+                        Draft date <span className="font-normal text-[var(--ink-3)]">optional</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => onChangeTitlePage({ draftDate: todayDraftDate() })}
+                        className={textLinkClass}
+                      >
+                        Today
+                      </button>
+                    </div>
+                    <input
+                      id="sp-draft"
+                      type="text"
+                      value={tp.draftDate ?? ''}
+                      onChange={(e) => onChangeTitlePage({ draftDate: e.target.value })}
+                      placeholder="October 2026"
+                      style={{ backgroundColor: 'var(--bg-surface)' }}
+                      className={fieldClass}
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -457,6 +505,20 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] px-5 py-3 sm:px-6">
+          <p
+            aria-live="polite"
+            className={`mr-auto min-w-0 flex-1 basis-56 truncate text-xs ${
+              pdfState === 'failed' ? 'text-[var(--accent)]' : 'text-[var(--ink-3)]'
+            }`}
+          >
+            {pdfState === 'failed' ? (
+              'Couldn’t make the PDF. Check your connection and try again.'
+            ) : (
+              <>
+                Saves as <span className="font-medium text-[var(--ink-2)]">{fileName}.pdf</span>
+              </>
+            )}
+          </p>
           <button
             type="button"
             onClick={onDownload}
@@ -464,16 +526,26 @@ export const ScreenplayExportDialog: React.FC<ScreenplayExportDialogProps> = ({
             className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium text-[var(--ink-1)] transition-[background-color,transform] duration-150 ease-out hover:bg-[var(--bg-subtle-hover)] active:scale-[0.96]"
           >
             <Download className="size-3.5" />
-            Download HTML
+            HTML
           </button>
           <button
             type="button"
-            onClick={() => printHtml(renderScreenplayHtml(doc).html)}
-            style={{ backgroundColor: 'var(--ink-1)', color: 'var(--bg-canvas)' }}
-            className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96]"
+            onClick={() => printHtml(renderScreenplayHtml(doc, undefined, { documentTitle: fileName }).html, fileName)}
+            style={{ backgroundColor: 'var(--bg-surface)' }}
+            className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium text-[var(--ink-1)] transition-[background-color,transform] duration-150 ease-out hover:bg-[var(--bg-subtle-hover)] active:scale-[0.96]"
           >
             <Printer className="size-3.5" />
-            Print / Save as PDF
+            Print
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadPdf()}
+            disabled={pdfState === 'working'}
+            style={{ backgroundColor: 'var(--ink-1)', color: 'var(--bg-canvas)' }}
+            className="flex h-9 items-center gap-1.5 rounded-full px-4 text-xs font-medium transition-[opacity,transform] duration-150 ease-out hover:opacity-90 active:scale-[0.96] disabled:opacity-60"
+          >
+            <FileDown className="size-3.5" />
+            {pdfState === 'working' ? 'Making PDF…' : 'Download PDF'}
           </button>
         </div>
       </div>

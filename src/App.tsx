@@ -28,6 +28,7 @@ import {
   extractScreenplayCharacters,
   extractScreenplayLocations,
   getUnitBadgeLabel,
+  screenplayFileName,
   slugifyFilename,
 } from './editorUtils';
 import { TitlePageDialog } from './components/TitlePageDialog';
@@ -879,11 +880,17 @@ export const App: React.FC = () => {
     }
   }, [isTyping, sidebarOpen]);
 
-  // Export & Copy handlers (exports the full screenplay)
+  // Export & Copy handlers (exports the full screenplay). Scripts are named
+  // "Title - Writer - Draft 2"; other work by its title.
+  const exportName = () =>
+    activeDoc.kind === 'screenplay'
+      ? screenplayFileName(activeDoc, account?.me.name)
+      : slugifyFilename(activeDoc.title);
+
   const handleExportMarkdown = () => {
     const md = documentToFullMarkdown(activeDoc);
     downloadFile(
-      `${slugifyFilename(activeDoc.title)}.md`,
+      `${exportName()}.md`,
       md,
       'text/markdown;charset=utf-8'
     );
@@ -894,7 +901,7 @@ export const App: React.FC = () => {
     // would drop anything that looks like a tag (and could run markup)
     const body = documentToFullMarkdown(activeDoc).trim();
     downloadFile(
-      `${slugifyFilename(activeDoc.title)}.txt`,
+      `${exportName()}.txt`,
       `${body}\n`,
       'text/plain;charset=utf-8'
     );
@@ -902,9 +909,10 @@ export const App: React.FC = () => {
 
   // Screenplays export as paginated, industry-formatted pages
   const handleExportHtml = () => {
+    const name = screenplayFileName(activeDoc, account?.me.name);
     downloadFile(
-      `${slugifyFilename(activeDoc.title)}.html`,
-      renderScreenplayHtml(activeDoc).html,
+      `${name}.html`,
+      renderScreenplayHtml(activeDoc, undefined, { documentTitle: name }).html,
       'text/html;charset=utf-8'
     );
   };
@@ -1105,6 +1113,7 @@ export const App: React.FC = () => {
           }))
         }
         onDownload={handleExportHtml}
+        writerName={account?.me.name}
       />
 
       <TitlePageDialog
