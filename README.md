@@ -152,27 +152,12 @@ npm run build
 
 ## License
 
-Focus is free and open-source software, released under the
-**GNU General Public License v3.0 or later** (`GPL-3.0-or-later`).
+Focus is open-source software, released under the [MIT License](LICENSE).
 
-Copyright (C) 2026 Osamudiamen Imasuen
+Copyright (c) 2026 Osamudiamen Imasuen
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU General Public License as published by the Free Software
-Foundation, either version 3 of the License, or (at your option) any later
-version.
-
-This program is distributed in the hope that it will be useful, but WITHOUT ANY
-WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
-PARTICULAR PURPOSE. See the GNU General Public License for more details.
-
-The full text is in [LICENSE](LICENSE), and at
-<https://www.gnu.org/licenses/gpl-3.0.html>.
-
-In short: you can use, study, change and share this project, including
-commercially. If you distribute it or a modified version, you must pass on the
-same freedoms: keep it under the GPL, include the license, and make the source
-code available.
+You can use, copy, change, share and sell it, as long as you keep the copyright
+and license notice with it. It comes with no warranty.
 
 Third-party parts keep their own licenses and terms, including
 [GSAP](https://gsap.com/community/standard-license/) and the fonts in
